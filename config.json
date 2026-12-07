@@ -1,7 +1,7 @@
 {
   "host": "mcnp.network",
   "port": 25565,
-  "username": "KrishhnaKazi",
+  "username": "robin65737",
   "auth": "offline",
   "version": false,
   "password": "tynorix",
@@ -17,8 +17,7 @@
   "postCommandsDelayMs": 5000,
   "autoReconnect": true,
   "reconnectDelayMs": 8000,
-  "autoClicker": true,
-  "autoClickIntervalMs": 60000,
-  "antiAfk": false,
-  "antiAfkIntervalMs": 30000
+  "periodicChat": true,
+  "periodicChatMessage": ".",
+  "periodicChatIntervalMs": 180000
 }

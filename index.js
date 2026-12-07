@@ -1,19 +1,15 @@
 /**
  * MCNP Playtime & Survival AFK Grinder
- * Dedicated for: ObilSika_ on mcnp.network
+ * Dedicated for: robin65737 on mcnp.network
  *
  * Sequence:
  * 1. Connect to mcnp.network (auth: offline)
- * 2. Authenticate via /login tynorix
+ * 2. Auto-register (/register tynorix tynorix) or Auto-login (/login tynorix)
  * 3. Switch to 2nd hotbar slot (slot index 1)
  * 4. Right-click held item to open Game Modes GUI
  * 5. Locate and click the blue Diamond Pickaxe (Slot 11) to transfer to Survival
- * 6. Send /afk in chat to toggle AFK mode
- * 7. Auto-reconnect indefinitely upon kick/disconnect/error
- *
- * Anti-Cheat Protection:
- * - Removed /sit to avoid sitting vehicle position locks and anticheat conflicts
- * - Relies on server-native /afk for safe, permanent 24/7 playtime grinding
+ * 6. Send "." in chat every 3 minutes (180000ms) while in Survival
+ * 7. Auto-respawn on death & auto-reconnect indefinitely upon kick/disconnect/error
  */
 
 require('./patchPrismarineChat');
@@ -25,7 +21,7 @@ const mineflayer = require('mineflayer');
 const CONFIG = {
   host: process.env.MC_HOST || 'mcnp.network',
   port: parseInt(process.env.MC_PORT, 10) || 25565,
-  username: process.env.MC_USERNAME || 'KrishhnaKazi',
+  username: process.env.MC_USERNAME || 'robin65737',
   loginPassword: process.env.MC_PASSWORD || 'tynorix',
   version: process.env.MC_VERSION || false, // false auto-detects version
 
@@ -36,8 +32,9 @@ const CONFIG = {
   postCommands: [],
   postCommandsDelayMs: 4000,
 
-  autoClicker: process.env.AUTO_CLICKER !== 'false',
-  autoClickIntervalMs: parseInt(process.env.AUTO_CLICK_INTERVAL_MS, 10) || 60000,
+  periodicChat: process.env.PERIODIC_CHAT !== 'false',
+  periodicChatMessage: process.env.PERIODIC_CHAT_MESSAGE || '.',
+  periodicChatIntervalMs: parseInt(process.env.PERIODIC_CHAT_INTERVAL_MS, 10) || 180000,
 
   autoReconnect: process.env.AUTO_RECONNECT !== 'false',
   reconnectDelayMs: parseInt(process.env.RECONNECT_DELAY_MS, 10) || 8000,
@@ -66,8 +63,7 @@ let bot = null;
 let isReconnecting = false;
 let menuRetryInterval = null;
 let survivalTimer = null;
-let afkCheckInterval = null;
-let autoClickTimer = null;
+let periodicChatTimer = null;
 let isAfk = false;
 
 // State flags
@@ -115,11 +111,7 @@ function clearAllTimers() {
     clearTimeout(survivalTimer);
     survivalTimer = null;
   }
-  if (afkCheckInterval) {
-    clearInterval(afkCheckInterval);
-    afkCheckInterval = null;
-  }
-  stopAutoClicker();
+  stopPeriodicChat();
   isAfk = false;
 }
 
@@ -197,24 +189,19 @@ function createBot() {
       }, 2000);
     }
 
-    // Detect Survival chat announcement to trigger auto-clicker
+    // Detect Survival chat announcement to trigger Survival routine
     if (!inSurvival && (lower.includes('dailyquests') || lower.includes('vote for us') || (hasClickedGui && lower.includes(CONFIG.username.toLowerCase())))) {
-      console.log('[Bot] Survival arrival detected in chat! Triggering auto-clicker...');
+      console.log('[Bot] Survival arrival detected in chat! Starting Survival routine...');
       scheduleSurvivalCommands();
     }
 
-    // Check for AFK status confirmations and cancellations
+    // Check for AFK status notifications
     if (lower.includes('now afk') || lower.includes('you are now afk')) {
       isAfk = true;
-      console.log('[Anti-AFK] Server placed bot in AFK! Toggling /afk off & jumping to break AFK...');
-      bot.chat('/afk');
-      try {
-        bot.setControlState('jump', true);
-        setTimeout(() => { if (bot) bot.setControlState('jump', false); }, 300);
-      } catch (e) {}
+      console.log('[AFK] Server indicates bot is AFK.');
     } else if (lower.includes('no longer afk') || lower.includes('not afk')) {
       isAfk = false;
-      console.log('[AFK] Confirmed: Bot is active and NOT AFK.');
+      console.log('[AFK] Server indicates bot is no longer AFK.');
     }
   });
 
@@ -223,7 +210,7 @@ function createBot() {
     console.log('[Bot] World spawn event detected.');
 
     if (hasClickedGui) {
-      console.log('[Bot] Arrived in Survival world spawn! Triggering /afk routine...');
+      console.log('[Bot] Arrived in Survival world spawn! Starting Survival routine...');
       scheduleSurvivalCommands();
       return;
     }
@@ -263,7 +250,7 @@ function createBot() {
   bot.on('death', () => {
     console.log('[Bot] Player died! Automatically respawning in 1.5 seconds...');
     isAfk = false;
-    stopAutoClicker();
+    stopPeriodicChat();
     setTimeout(() => {
       if (!bot) return;
       try {
@@ -273,11 +260,11 @@ function createBot() {
         console.warn('[Bot] Failed to send respawn packet:', err.message);
       }
 
-      // Resume auto-clicker after respawn in Survival
+      // Resume periodic chat after respawn in Survival
       setTimeout(() => {
         if (bot && inSurvival) {
-          console.log('[Bot] Resuming auto-clicker after respawn...');
-          startAutoClicker();
+          console.log('[Bot] Resuming periodic chat after respawn...');
+          startPeriodicChat();
         }
       }, 3500);
     }, 1500);
@@ -429,69 +416,29 @@ function startLobbyRoutine() {
   menuRetryInterval = setInterval(attemptOpenMenu, 2500);
 }
 
-function sendAfk() {
-  if (!bot) return;
-  console.log('[Bot] Sending: /afk');
-  bot.chat('/afk');
-}
+function startPeriodicChat() {
+  stopPeriodicChat();
+  if (!CONFIG.periodicChat) return;
 
-function startAutoClicker() {
-  stopAutoClicker();
-  if (!CONFIG.autoClicker) return;
+  const intervalMs = CONFIG.periodicChatIntervalMs || 180000;
+  const message = CONFIG.periodicChatMessage || '.';
+  console.log(`[KeepAlive] Typing "${message}" in chat every ${intervalMs / 1000}s (${Math.round((intervalMs / 60000) * 10) / 10} min).`);
 
-  const intervalMs = CONFIG.autoClickIntervalMs || 60000;
-  console.log(`[AutoClicker] Clicking once every ${intervalMs / 1000}s (safe anti-AFK & mob grinder).`);
-  autoClickTimer = setInterval(() => {
-    performLeftClick();
+  periodicChatTimer = setInterval(() => {
+    if (!bot || !inSurvival) return;
+    try {
+      bot.chat(message);
+      console.log(`[KeepAlive] Sent "${message}" in chat.`);
+    } catch (err) {
+      console.warn(`[KeepAlive] Failed to send chat message: ${err.message}`);
+    }
   }, intervalMs);
 }
 
-function stopAutoClicker() {
-  if (autoClickTimer) {
-    clearInterval(autoClickTimer);
-    autoClickTimer = null;
-  }
-}
-
-function performLeftClick() {
-  if (!bot || !bot.entity || !inSurvival) return;
-  try {
-    const botEye = bot.entity.position.offset(0, 1.62, 0);
-
-    // 1. Search for any nearby mob/hostile/animal to attack (radius up to 4.2 blocks)
-    let bestTarget = null;
-    let minDistance = 4.2;
-
-    for (const id in bot.entities) {
-      const e = bot.entities[id];
-      if (!e || e === bot.entity) continue;
-      if (e.type === 'player' || e.name === 'armor_stand' || e.name === 'item' || e.type === 'projectile') continue;
-      
-      const targetPos = e.position.offset(0, (e.height || 1) * 0.5, 0);
-      const dist = botEye.distanceTo(targetPos);
-      if (dist < minDistance) {
-        minDistance = dist;
-        bestTarget = e;
-      }
-    }
-
-    if (bestTarget) {
-      // Look directly at target and attack
-      const targetEye = bestTarget.position.offset(0, (bestTarget.height || 1) * 0.5, 0);
-      bot.lookAt(targetEye, false);
-      bot.attack(bestTarget);
-      console.log(`[AutoClicker] Attacked ${bestTarget.name || 'mob'} in reach.`);
-    } else {
-      // 2. No mob in range: swing arm cleanly (native animation)
-      bot.swingArm('right');
-
-      // Micro head rotation to fire PlayerMoveEvent and reset server idle timer
-      const yaw = bot.entity.yaw + (Math.random() * 0.04 - 0.02);
-      bot.look(yaw, bot.entity.pitch, false);
-      console.log('[AutoClicker] Left-clicked / swung arm (60s cycle).');
-    }
-  } catch (err) {
-    // Suppress minor swing errors
+function stopPeriodicChat() {
+  if (periodicChatTimer) {
+    clearInterval(periodicChatTimer);
+    periodicChatTimer = null;
   }
 }
 
@@ -503,7 +450,7 @@ function scheduleSurvivalCommands() {
   clearAllTimers();
 
   console.log('\n======================================================');
-  console.log('[Bot] Arrived in Survival server! Starting anti-AFK clicker...');
+  console.log('[Bot] Arrived in Survival server! Starting 3-minute chat keep-alive...');
   console.log('======================================================');
 
   // Allow 1.5 seconds for world chunks and player position to settle
@@ -517,7 +464,7 @@ function scheduleSurvivalCommands() {
       }
     }
 
-    startAutoClicker();
+    startPeriodicChat();
   }, 1500);
 }
 

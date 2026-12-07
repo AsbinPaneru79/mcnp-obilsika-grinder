@@ -26,11 +26,9 @@ class BotManager {
     this.config = this.loadConfig();
     this.isManualStop = false;
     this.reconnectTimer = null;
-    this.antiAfkTimer = null;
     this.menuRetryInterval = null;
     this.survivalTimer = null;
-    this.afkCheckInterval = null;
-    this.autoClickTimer = null;
+    this.periodicChatTimer = null;
     this.isAfk = false;
     this.state = 'offline';
     
@@ -57,7 +55,7 @@ class BotManager {
     return {
       host: 'mcnp.network',
       port: 25565,
-      username: 'KrishhnaKazi',
+      username: 'robin65737',
       auth: 'offline',
       version: false,
       password: 'tynorix',
@@ -73,10 +71,9 @@ class BotManager {
       postCommandsDelayMs: 4000,
       autoReconnect: true,
       reconnectDelayMs: 8000,
-      autoClicker: true,
-      autoClickIntervalMs: 60000,
-      antiAfk: false,
-      antiAfkIntervalMs: 30000
+      periodicChat: true,
+      periodicChatMessage: '.',
+      periodicChatIntervalMs: 180000
     };
   }
 
@@ -123,13 +120,8 @@ class BotManager {
       clearTimeout(this.survivalTimer);
       this.survivalTimer = null;
     }
-    if (this.afkCheckInterval) {
-      clearInterval(this.afkCheckInterval);
-      this.afkCheckInterval = null;
-    }
     this.isAfk = false;
-    this.stopAutoClicker();
-    this.stopAntiAfk();
+    this.stopPeriodicChat();
   }
 
   start() {
@@ -212,7 +204,7 @@ class BotManager {
 
       // If we clicked GUI and arrive in Survival
       if (this.hasClickedGui) {
-        this.log('system', 'World spawn in Survival detected! Triggering /afk routine...');
+        this.log('system', 'World spawn in Survival detected! Starting Survival routine...');
         this.scheduleSurvivalCommands();
         return;
       }
@@ -230,7 +222,7 @@ class BotManager {
       this.log('minecraft', 'Server transfer / respawn packet received.');
 
       if (this.hasClickedGui) {
-        this.log('system', 'Server transfer to Survival detected! Triggering /afk routine...');
+        this.log('system', 'Server transfer to Survival detected! Starting Survival routine...');
         this.scheduleSurvivalCommands();
       } else {
         this.log('system', 'Transferred to Lobby. Initializing server selector sequence...');
@@ -282,24 +274,19 @@ class BotManager {
         }, 2500);
       }
 
-      // Detect Survival join announcements to trigger auto-clicker
+      // Detect Survival join announcements to start Survival routine
       if (!this.inSurvival && (lower.includes('dailyquests') || lower.includes('vote for us') || (this.hasClickedGui && lower.includes(this.config.username.toLowerCase())))) {
-        this.log('system', 'Survival arrival confirmed via chat. Starting auto-clicker...');
+        this.log('system', 'Survival arrival confirmed via chat. Starting Survival routine...');
         this.scheduleSurvivalCommands();
       }
 
-      // Detect AFK state confirmations and cancellations
+      // Detect AFK state notifications
       if (lower.includes('now afk') || lower.includes('you are now afk')) {
         this.isAfk = true;
-        this.log('warn', 'Server placed bot in AFK! Toggling /afk off & jumping to break AFK...');
-        this.sendAfk();
-        try {
-          this.bot.setControlState('jump', true);
-          setTimeout(() => { if (this.bot) this.bot.setControlState('jump', false); }, 300);
-        } catch (e) {}
+        this.log('system', 'Server indicates bot is AFK.');
       } else if (lower.includes('no longer afk') || lower.includes('not afk')) {
         this.isAfk = false;
-        this.log('system', 'Confirmed: Bot is active and NOT AFK.');
+        this.log('system', 'Server indicates bot is no longer AFK.');
       }
     });
 
@@ -312,7 +299,7 @@ class BotManager {
     bot.on('death', () => {
       this.log('warn', 'Player died! Automatically respawning in 1.5 seconds...');
       this.isAfk = false;
-      this.stopAutoClicker();
+      this.stopPeriodicChat();
       this.updateState('in_survival', 'Respawning...');
       setTimeout(() => {
         if (!this.bot) return;
@@ -325,8 +312,8 @@ class BotManager {
 
         setTimeout(() => {
           if (this.bot && this.inSurvival) {
-            this.log('system', 'Resuming auto-clicker after respawn...');
-            this.startAutoClicker();
+            this.log('system', 'Resuming periodic chat after respawn...');
+            this.startPeriodicChat();
           }
         }, 3500);
       }, 1500);
@@ -519,70 +506,35 @@ class BotManager {
         }
       }
 
-      this.startAutoClicker();
+      this.startPeriodicChat();
     }, 1500);
   }
 
-  startAutoClicker() {
-    this.stopAutoClicker();
-    if (this.config.autoClicker === false) return;
+  startPeriodicChat() {
+    this.stopPeriodicChat();
+    if (this.config.periodicChat === false) return;
 
-    const intervalMs = parseInt(this.config.autoClickIntervalMs, 10) || 60000;
-    this.log('system', `Auto-Clicker activated: Clicking once every ${intervalMs / 1000}s (safe anti-AFK & mob grinder).`);
-    this.updateState('in_survival', 'Auto-Clicking (60s tick)');
+    const intervalMs = parseInt(this.config.periodicChatIntervalMs, 10) || 180000;
+    const message = this.config.periodicChatMessage || '.';
+    const minutes = Math.round((intervalMs / 60000) * 10) / 10;
+    this.log('system', `Periodic chat active: Typing "${message}" every ${intervalMs / 1000}s (${minutes} min).`);
+    this.updateState('in_survival', `Typing "${message}" every ${minutes}m`);
 
-    this.autoClickTimer = setInterval(() => {
-      this.performLeftClick();
+    this.periodicChatTimer = setInterval(() => {
+      if (!this.bot || !this.inSurvival) return;
+      try {
+        this.bot.chat(message);
+        this.log('command', `Sent periodic chat: ${message}`);
+      } catch (err) {
+        this.log('warn', `Failed to send periodic chat: ${err.message}`);
+      }
     }, intervalMs);
   }
 
-  stopAutoClicker() {
-    if (this.autoClickTimer) {
-      clearInterval(this.autoClickTimer);
-      this.autoClickTimer = null;
-    }
-  }
-
-  performLeftClick() {
-    if (!this.bot || !this.bot.entity || !this.inSurvival) return;
-
-    try {
-      const botEye = this.bot.entity.position.offset(0, 1.62, 0);
-
-      // 1. Search for any nearby mob/hostile/animal to attack (radius up to 4.2 blocks)
-      let bestTarget = null;
-      let minDistance = 4.2;
-
-      for (const id in this.bot.entities) {
-        const e = this.bot.entities[id];
-        if (!e || e === this.bot.entity) continue;
-        if (e.type === 'player' || e.name === 'armor_stand' || e.name === 'item' || e.type === 'projectile') continue;
-
-        const targetPos = e.position.offset(0, (e.height || 1) * 0.5, 0);
-        const dist = botEye.distanceTo(targetPos);
-        if (dist < minDistance) {
-          minDistance = dist;
-          bestTarget = e;
-        }
-      }
-
-      if (bestTarget) {
-        // Look directly at target and attack
-        const targetEye = bestTarget.position.offset(0, (bestTarget.height || 1) * 0.5, 0);
-        this.bot.lookAt(targetEye, false);
-        this.bot.attack(bestTarget);
-        this.log('action', `Attacked ${bestTarget.name || 'mob'} in reach.`);
-      } else {
-        // 2. No mob in range: swing arm cleanly (native animation)
-        this.bot.swingArm('right');
-
-        // Micro head rotation to fire PlayerMoveEvent and reset server idle timer
-        const yaw = this.bot.entity.yaw + (Math.random() * 0.04 - 0.02);
-        this.bot.look(yaw, this.bot.entity.pitch, false);
-        this.log('action', 'Swung arm / left-clicked (60s cycle).');
-      }
-    } catch (e) {
-      // Suppress minor swing errors
+  stopPeriodicChat() {
+    if (this.periodicChatTimer) {
+      clearInterval(this.periodicChatTimer);
+      this.periodicChatTimer = null;
     }
   }
 
@@ -591,18 +543,6 @@ class BotManager {
     this.log('command', 'Sending: /afk');
     this.bot.chat('/afk');
     return { success: true, message: 'Sent /afk command' };
-  }
-
-  startAntiAfk() {
-    // Disabled to avoid LPX Malicious Location Spoof while sitting
-    this.stopAntiAfk();
-  }
-
-  stopAntiAfk() {
-    if (this.antiAfkTimer) {
-      clearInterval(this.antiAfkTimer);
-      this.antiAfkTimer = null;
-    }
   }
 
   handleAutoReconnect() {

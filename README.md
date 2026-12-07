@@ -1,22 +1,21 @@
 # MCNP ObilSika Grinder ⛏️
 
-An automated 24/7 Minecraft AFK bot tailored for player **`KrishhnaKazi`** on the **`mcnp.network`** server.
+An automated 24/7 Minecraft AFK bot tailored for player **`robin65737`** on the **`mcnp.network`** server.
 
-Built with [Mineflayer](https://github.com/PrismarineJS/mineflayer), Express, and Socket.IO, this bot automatically handles registration/login authentication, hotbar selection, GUI navigation to Survival mode, AFK status, and auto-reconnection.
+Built with [Mineflayer](https://github.com/PrismarineJS/mineflayer), Express, and Socket.IO, this bot automatically handles registration/login authentication, hotbar selection, GUI navigation to Survival mode, periodic chat keep-alive, auto-respawn, and auto-reconnection.
 
 ---
 
 ## ⚡ What It Does (Step-by-Step)
 
-1. **Joins Server:** Connects to `mcnp.network:25565` using offline auth with username **`KrishhnaKazi`**.
+1. **Joins Server:** Connects to `mcnp.network:25565` using offline auth with username **`robin65737`**.
 2. **Auto-Register & Auto-Login:** Automatically detects if the server requires `/register tynorix tynorix` or `/login tynorix` upon detecting the prompt (with automatic timer fallback).
 3. **Hotbar Selection:** Moves to the **2nd hotbar slot** (quickbar index 1).
 4. **Right Click:** Right-clicks (activates) the held navigation item to pop open the Game Modes GUI.
 5. **GUI Selection:** Identifies and clicks the **Blue Diamond Pickaxe** (Slot 11) in the 27-slot chest menu to transfer directly to the **Survival** realm.
-6. **Left-Click Auto-Clicker (Anti-AFK & Mob Grinder):** Once transferred to Survival:
-   - Automatically left-clicks (swings arm and attacks nearby mobs within reach) once every 60 seconds.
-   - Keeps the player 100% active (prevents AFK idle timeouts) while automatically killing mobs in your AFK farm.
-7. **Auto-Respawn on Death:** If killed by mobs or environment, automatically respawns after 1.5s and resumes grinding.
+6. **Periodic Chat Keep-Alive:** Once transferred to Survival:
+   - Automatically types `.` in chat once every 3 minutes (`180000` ms) to keep the connection active cleanly.
+7. **Auto-Respawn on Death:** If killed by mobs or environment, automatically respawns after 1.5s and resumes.
 8. **Auto-Reconnect:** If kicked, disconnected, or faced with network drops, automatically rejoins after 8 seconds and repeats the full sequence seamlessly.
 
 ---
@@ -59,14 +58,16 @@ Settings can be customized via `config.json` or environment variables (`.env`):
 | :--- | :--- | :--- |
 | `MC_HOST` | `mcnp.network` | Target Minecraft server host |
 | `MC_PORT` | `25565` | Target Minecraft server port |
-| `MC_USERNAME` | `ObilSika_` | Bot's Minecraft username |
-| `MC_PASSWORD` | `tynorix` | Password used for `/login` |
+| `MC_USERNAME` | `robin65737` | Bot's Minecraft username |
+| `MC_PASSWORD` | `tynorix` | Password used for `/register` & `/login` |
 | `HOTBAR_SLOT` | `2` | Hotbar position to select (1-9) |
 | `GUI_TARGET_ITEM` | `diamond_pickaxe` | Item identifier in the menu |
 | `GUI_TARGET_SLOT` | `11` | Primary slot for the Diamond Pickaxe |
 | `AUTO_RECONNECT` | `true` | Automatically reconnect on disconnect |
 | `RECONNECT_DELAY_MS` | `8000` | Reconnection cooldown in milliseconds |
-| `ANTI_AFK` | `true` | Keep-alive movement in Survival |
+| `PERIODIC_CHAT` | `true` | Send periodic message in Survival chat |
+| `PERIODIC_CHAT_MESSAGE` | `.` | Message to type periodically in chat |
+| `PERIODIC_CHAT_INTERVAL_MS` | `180000` | Interval in ms between messages (3 min) |
 | `PORT` | `3000` | Web server & health-check port |
 
 ---

@@ -62,7 +62,7 @@
         <div>
           <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
             MCNP ObilSika Grinder
-            <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">ObilSika_</span>
+            <span id="nav-username" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">robin65737</span>
           </h1>
           <p class="text-xs text-gray-400">Automated Bot Controller for <span id="nav-host" class="text-gray-200 font-medium">mcnp.network</span></p>
         </div>
@@ -251,14 +251,16 @@
             </label>
 
             <label class="flex items-center gap-3 cursor-pointer">
-              <input type="checkbox" id="cfg-auto-clicker" class="w-4 h-4 rounded text-emerald-500 bg-gray-950 border-gray-700 focus:ring-0">
-              <span class="text-xs text-gray-300">Spam left-click in Survival (Grind mob farm & Anti-AFK)</span>
+              <input type="checkbox" id="cfg-periodic-chat" class="w-4 h-4 rounded text-emerald-500 bg-gray-950 border-gray-700 focus:ring-0">
+              <span class="text-xs text-gray-300">Send periodic chat message in Survival (Anti-AFK)</span>
             </label>
 
-            <div class="flex items-center gap-2 pl-7">
-              <span class="text-xs text-gray-400">Click interval:</span>
-              <input type="number" id="cfg-click-interval" min="1000" max="300000" step="1000" class="w-24 px-2 py-1 bg-gray-950 border border-gray-700 rounded text-xs text-gray-200" value="60000">
-              <span class="text-xs text-gray-500">ms (60s)</span>
+            <div class="flex flex-wrap items-center gap-2 pl-7">
+              <span class="text-xs text-gray-400">Message:</span>
+              <input type="text" id="cfg-periodic-chat-msg" class="w-16 px-2 py-1 bg-gray-950 border border-gray-700 rounded text-xs text-gray-200 mono" value=".">
+              <span class="text-xs text-gray-400 ml-2">Every:</span>
+              <input type="number" id="cfg-periodic-chat-interval" min="5000" max="600000" step="1000" class="w-24 px-2 py-1 bg-gray-950 border border-gray-700 rounded text-xs text-gray-200" value="180000">
+              <span class="text-xs text-gray-500">ms (3m)</span>
             </div>
           </div>
 
@@ -452,9 +454,10 @@
     function applyConfigToForm(cfg) {
       currentConfig = cfg;
       document.getElementById('nav-host').innerText = cfg.host || 'mcnp.network';
+      document.getElementById('nav-username').innerText = cfg.username || 'robin65737';
       document.getElementById('cfg-host').value = cfg.host || 'mcnp.network';
       document.getElementById('cfg-port').value = cfg.port || 25565;
-      document.getElementById('cfg-username').value = cfg.username || 'BreezeGuy';
+      document.getElementById('cfg-username').value = cfg.username || 'robin65737';
       document.getElementById('cfg-password').value = cfg.password || 'tynorix';
       document.getElementById('cfg-hotbar').value = cfg.hotbarSlot || 2;
       document.getElementById('cfg-target-slot').value = cfg.guiTargetSlot !== undefined ? cfg.guiTargetSlot : 11;
@@ -462,8 +465,9 @@
       document.getElementById('cfg-post-commands').value = Array.isArray(cfg.postCommands) ? cfg.postCommands.join('\n') : '';
       document.getElementById('cfg-use-item').checked = cfg.useItemAfterSwitch !== false;
       document.getElementById('cfg-reconnect').checked = cfg.autoReconnect !== false;
-      document.getElementById('cfg-auto-clicker').checked = cfg.autoClicker !== false;
-      document.getElementById('cfg-click-interval').value = cfg.autoClickIntervalMs || 800;
+      document.getElementById('cfg-periodic-chat').checked = cfg.periodicChat !== false;
+      document.getElementById('cfg-periodic-chat-msg').value = cfg.periodicChatMessage || '.';
+      document.getElementById('cfg-periodic-chat-interval').value = cfg.periodicChatIntervalMs || 180000;
 
       const targetSlot = cfg.guiTargetSlot !== undefined ? parseInt(cfg.guiTargetSlot, 10) : 11;
       renderChestGui(targetSlot);
@@ -492,8 +496,9 @@
         postCommands: postCommands,
         useItemAfterSwitch: document.getElementById('cfg-use-item').checked,
         autoReconnect: document.getElementById('cfg-reconnect').checked,
-        autoClicker: document.getElementById('cfg-auto-clicker').checked,
-        autoClickIntervalMs: parseInt(document.getElementById('cfg-click-interval').value, 10) || 800
+        periodicChat: document.getElementById('cfg-periodic-chat').checked,
+        periodicChatMessage: document.getElementById('cfg-periodic-chat-msg').value.trim() || '.',
+        periodicChatIntervalMs: parseInt(document.getElementById('cfg-periodic-chat-interval').value, 10) || 180000
       };
 
       try {
