@@ -18,6 +18,6 @@
   "autoReconnect": true,
   "reconnectDelayMs": 8000,
   "periodicChat": true,
-  "periodicChatMessage": ".",
+  "periodicChatMessage": "/msg _nNhdkhdfnbgvnjb yoo",
   "periodicChatIntervalMs": 180000
 }

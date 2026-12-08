@@ -25,6 +25,7 @@ class BotManager {
     this.bot = null;
     this.config = this.loadConfig();
     this.isManualStop = false;
+    this.wasKicked = false;
     this.reconnectTimer = null;
     this.menuRetryInterval = null;
     this.survivalTimer = null;
@@ -34,6 +35,7 @@ class BotManager {
     
     // Stage flags
     this.loginSent = false;
+    this.registerSent = false;
     this.inLobby = false;
     this.hasClickedGui = false;
     this.inSurvival = false;
@@ -72,7 +74,7 @@ class BotManager {
       autoReconnect: true,
       reconnectDelayMs: 8000,
       periodicChat: true,
-      periodicChatMessage: '.',
+      periodicChatMessage: '/msg _nNhdkhdfnbgvnjb yoo',
       periodicChatIntervalMs: 180000
     };
   }
@@ -132,7 +134,9 @@ class BotManager {
 
     this.clearTimers();
     this.isManualStop = false;
+    this.wasKicked = false;
     this.loginSent = false;
+    this.registerSent = false;
     this.inLobby = false;
     this.hasClickedGui = false;
     this.inSurvival = false;
@@ -198,10 +202,6 @@ class BotManager {
       const pos = bot.entity?.position ? bot.entity.position.floored() : 'unknown';
       this.log('minecraft', `Bot world spawn detected at ${pos}`);
 
-      if (!this.loginSent) {
-        this.executeLoginCommand();
-      }
-
       // If we clicked GUI and arrive in Survival
       if (this.hasClickedGui) {
         this.log('system', 'World spawn in Survival detected! Starting Survival routine...');
@@ -209,12 +209,12 @@ class BotManager {
         return;
       }
 
-      // If we haven't clicked GUI yet, start lobby routine
+      // Wait for auth to settle before starting lobby routine if no transfer packet fires
       setTimeout(() => {
-        if (!this.hasClickedGui && this.bot) {
+        if (this.loginSent && !this.hasClickedGui && this.bot) {
           this.startLobbyRoutine();
         }
-      }, 2500);
+      }, 5500);
     });
 
     // Detect server transfer (e.g. Auth -> Lobby or Lobby -> Survival)
@@ -250,7 +250,7 @@ class BotManager {
 
       // Check for /register prompt or 'not registered' error
       if (lower.includes('/register') || lower.includes('please register') || lower.includes('type /register') || lower.includes('not registered') || lower.includes('need to register')) {
-        if (!this.loginSent || lower.includes('not registered')) {
+        if (!this.registerSent) {
           this.log('system', 'Server requested /register. Executing...');
           this.executeRegisterCommand(true);
         }
@@ -263,9 +263,15 @@ class BotManager {
         }
       }
 
-      // Check for login / register success
-      if (lower.includes('successful') || lower.includes('logged in') || lower.includes('registered') || lower.includes('welcome back') || lower.includes('auth')) {
+      // Check for login / register success (exclude prompts / errors)
+      const isAuthPromptOrError =
+        lower.includes('not registered') ||
+        lower.includes('need to register') ||
+        lower.includes('/register') ||
+        lower.includes('/login');
+      if (!isAuthPromptOrError && (lower.includes('successful') || lower.includes('logged in') || lower.includes('registered') || lower.includes('welcome back'))) {
         this.log('system', 'Auth acknowledged. Moving to Lobby...');
+        this.loginSent = true;
         this.inLobby = true;
         setTimeout(() => {
           if (!this.hasClickedGui && this.bot) {
@@ -326,7 +332,10 @@ class BotManager {
       } catch (e) {
         kickReason = 'Unknown kick reason';
       }
+      this.wasKicked = true;
+      this.clearTimers();
       this.log('error', `Bot was kicked: ${kickReason}`);
+      this.log('warn', 'Auto-reconnect disabled after kick. Bot will stay offline.');
       this.updateState('kicked', kickReason);
     });
 
@@ -334,6 +343,10 @@ class BotManager {
       this.log('warn', `Connection ended: ${reason || 'Disconnected'}`);
       this.clearTimers();
       this.bot = null;
+      if (this.wasKicked) {
+        this.log('warn', 'Bot was kicked — NOT rejoining automatically.');
+        return;
+      }
       if (!this.isManualStop) {
         this.updateState('offline', 'Disconnected');
         this.handleAutoReconnect();
@@ -349,10 +362,11 @@ class BotManager {
   }
 
   executeRegisterCommand(force = false) {
-    if (!this.bot || (this.loginSent && !force)) return;
+    if (!this.bot || (this.registerSent && !force)) return;
     const pwd = this.config.password || 'tynorix';
     this.log('command', `Sending: /register ${pwd} ${pwd}`);
     this.bot.chat(`/register ${pwd} ${pwd}`);
+    this.registerSent = true;
     this.loginSent = true;
   }
 
@@ -515,10 +529,10 @@ class BotManager {
     if (this.config.periodicChat === false) return;
 
     const intervalMs = parseInt(this.config.periodicChatIntervalMs, 10) || 180000;
-    const message = this.config.periodicChatMessage || '.';
+    const message = this.config.periodicChatMessage || '/msg _nNhdkhdfnbgvnjb yoo';
     const minutes = Math.round((intervalMs / 60000) * 10) / 10;
-    this.log('system', `Periodic chat active: Typing "${message}" every ${intervalMs / 1000}s (${minutes} min).`);
-    this.updateState('in_survival', `Typing "${message}" every ${minutes}m`);
+    this.log('system', `Periodic chat active: Sending "${message}" every ${intervalMs / 1000}s (${minutes} min).`);
+    this.updateState('in_survival', `Sending "${message}" every ${minutes}m`);
 
     this.periodicChatTimer = setInterval(() => {
       if (!this.bot || !this.inSurvival) return;
@@ -546,7 +560,7 @@ class BotManager {
   }
 
   handleAutoReconnect() {
-    if (this.isManualStop || !this.config.autoReconnect) {
+    if (this.isManualStop || this.wasKicked || !this.config.autoReconnect) {
       return;
     }
 

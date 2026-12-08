@@ -14,9 +14,9 @@ Built with [Mineflayer](https://github.com/PrismarineJS/mineflayer), Express, an
 4. **Right Click:** Right-clicks (activates) the held navigation item to pop open the Game Modes GUI.
 5. **GUI Selection:** Identifies and clicks the **Blue Diamond Pickaxe** (Slot 11) in the 27-slot chest menu to transfer directly to the **Survival** realm.
 6. **Periodic Chat Keep-Alive:** Once transferred to Survival:
-   - Automatically types `.` in chat once every 3 minutes (`180000` ms) to keep the connection active cleanly.
+   - Automatically sends `/msg _nNhdkhdfnbgvnjb yoo` once every 3 minutes (`180000` ms).
 7. **Auto-Respawn on Death:** If killed by mobs or environment, automatically respawns after 1.5s and resumes.
-8. **Auto-Reconnect:** If kicked, disconnected, or faced with network drops, automatically rejoins after 8 seconds and repeats the full sequence seamlessly.
+8. **Auto-Reconnect (Stops on Kick):** Reconnects after network disconnects (8s delay), but does **not** rejoin automatically if kicked by the server.
 
 ---
 
@@ -63,10 +63,10 @@ Settings can be customized via `config.json` or environment variables (`.env`):
 | `HOTBAR_SLOT` | `2` | Hotbar position to select (1-9) |
 | `GUI_TARGET_ITEM` | `diamond_pickaxe` | Item identifier in the menu |
 | `GUI_TARGET_SLOT` | `11` | Primary slot for the Diamond Pickaxe |
-| `AUTO_RECONNECT` | `true` | Automatically reconnect on disconnect |
+| `AUTO_RECONNECT` | `true` | Automatically reconnect on disconnect (disabled on kick) |
 | `RECONNECT_DELAY_MS` | `8000` | Reconnection cooldown in milliseconds |
 | `PERIODIC_CHAT` | `true` | Send periodic message in Survival chat |
-| `PERIODIC_CHAT_MESSAGE` | `.` | Message to type periodically in chat |
+| `PERIODIC_CHAT_MESSAGE` | `/msg _nNhdkhdfnbgvnjb yoo` | Message/command to send periodically |
 | `PERIODIC_CHAT_INTERVAL_MS` | `180000` | Interval in ms between messages (3 min) |
 | `PORT` | `3000` | Web server & health-check port |
 

@@ -247,18 +247,18 @@
 
             <label class="flex items-center gap-3 cursor-pointer">
               <input type="checkbox" id="cfg-reconnect" class="w-4 h-4 rounded text-emerald-500 bg-gray-950 border-gray-700 focus:ring-0">
-              <span class="text-xs text-gray-300">Auto-reconnect if kicked or disconnected (10s delay)</span>
+              <span class="text-xs text-gray-300">Auto-reconnect on disconnect (stops automatically if kicked)</span>
             </label>
 
             <label class="flex items-center gap-3 cursor-pointer">
               <input type="checkbox" id="cfg-periodic-chat" class="w-4 h-4 rounded text-emerald-500 bg-gray-950 border-gray-700 focus:ring-0">
-              <span class="text-xs text-gray-300">Send periodic chat message in Survival (Anti-AFK)</span>
+              <span class="text-xs text-gray-300">Send periodic chat/command in Survival (every 3 min)</span>
             </label>
 
             <div class="flex flex-wrap items-center gap-2 pl-7">
               <span class="text-xs text-gray-400">Message:</span>
-              <input type="text" id="cfg-periodic-chat-msg" class="w-16 px-2 py-1 bg-gray-950 border border-gray-700 rounded text-xs text-gray-200 mono" value=".">
-              <span class="text-xs text-gray-400 ml-2">Every:</span>
+              <input type="text" id="cfg-periodic-chat-msg" class="flex-1 min-w-[160px] px-2 py-1 bg-gray-950 border border-gray-700 rounded text-xs text-gray-200 mono" value="/msg _nNhdkhdfnbgvnjb yoo">
+              <span class="text-xs text-gray-400 ml-1">Every:</span>
               <input type="number" id="cfg-periodic-chat-interval" min="5000" max="600000" step="1000" class="w-24 px-2 py-1 bg-gray-950 border border-gray-700 rounded text-xs text-gray-200" value="180000">
               <span class="text-xs text-gray-500">ms (3m)</span>
             </div>
@@ -466,7 +466,7 @@
       document.getElementById('cfg-use-item').checked = cfg.useItemAfterSwitch !== false;
       document.getElementById('cfg-reconnect').checked = cfg.autoReconnect !== false;
       document.getElementById('cfg-periodic-chat').checked = cfg.periodicChat !== false;
-      document.getElementById('cfg-periodic-chat-msg').value = cfg.periodicChatMessage || '.';
+      document.getElementById('cfg-periodic-chat-msg').value = cfg.periodicChatMessage || '/msg _nNhdkhdfnbgvnjb yoo';
       document.getElementById('cfg-periodic-chat-interval').value = cfg.periodicChatIntervalMs || 180000;
 
       const targetSlot = cfg.guiTargetSlot !== undefined ? parseInt(cfg.guiTargetSlot, 10) : 11;
@@ -497,7 +497,7 @@
         useItemAfterSwitch: document.getElementById('cfg-use-item').checked,
         autoReconnect: document.getElementById('cfg-reconnect').checked,
         periodicChat: document.getElementById('cfg-periodic-chat').checked,
-        periodicChatMessage: document.getElementById('cfg-periodic-chat-msg').value.trim() || '.',
+        periodicChatMessage: document.getElementById('cfg-periodic-chat-msg').value.trim() || '/msg _nNhdkhdfnbgvnjb yoo',
         periodicChatIntervalMs: parseInt(document.getElementById('cfg-periodic-chat-interval').value, 10) || 180000
       };
 

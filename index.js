@@ -8,8 +8,8 @@
  * 3. Switch to 2nd hotbar slot (slot index 1)
  * 4. Right-click held item to open Game Modes GUI
  * 5. Locate and click the blue Diamond Pickaxe (Slot 11) to transfer to Survival
- * 6. Send "." in chat every 3 minutes (180000ms) while in Survival
- * 7. Auto-respawn on death & auto-reconnect indefinitely upon kick/disconnect/error
+ * 6. Send "/msg _nNhdkhdfnbgvnjb yoo" in chat every 3 minutes (180000ms) while in Survival
+ * 7. Auto-respawn on death & auto-reconnect on disconnect (stops if kicked)
  */
 
 require('./patchPrismarineChat');
@@ -33,7 +33,7 @@ const CONFIG = {
   postCommandsDelayMs: 4000,
 
   periodicChat: process.env.PERIODIC_CHAT !== 'false',
-  periodicChatMessage: process.env.PERIODIC_CHAT_MESSAGE || '.',
+  periodicChatMessage: process.env.PERIODIC_CHAT_MESSAGE || '/msg _nNhdkhdfnbgvnjb yoo',
   periodicChatIntervalMs: parseInt(process.env.PERIODIC_CHAT_INTERVAL_MS, 10) || 180000,
 
   autoReconnect: process.env.AUTO_RECONNECT !== 'false',
@@ -61,6 +61,7 @@ function normalizeMinecraftText(text) {
 
 let bot = null;
 let isReconnecting = false;
+let wasKicked = false;
 let menuRetryInterval = null;
 let survivalTimer = null;
 let periodicChatTimer = null;
@@ -68,6 +69,7 @@ let isAfk = false;
 
 // State flags
 let hasLoggedIn = false;
+let hasRegistered = false;
 let hasClickedGui = false;
 let inSurvival = false;
 let postCommandsSent = false;
@@ -123,7 +125,9 @@ function createBot() {
   }
 
   clearAllTimers();
+  wasKicked = false;
   hasLoggedIn = false;
+  hasRegistered = false;
   hasClickedGui = false;
   inSurvival = false;
   postCommandsSent = false;
@@ -166,7 +170,7 @@ function createBot() {
 
     // Check for register prompt or 'not registered' error
     if (lower.includes('/register') || lower.includes('please register') || lower.includes('type /register') || lower.includes('not registered') || lower.includes('need to register')) {
-      if (!hasLoggedIn || lower.includes('not registered')) {
+      if (!hasRegistered) {
         console.log(`[Auth] Register prompt detected in chat! Executing /register...`);
         executeRegisterCommand(true);
       }
@@ -179,9 +183,15 @@ function createBot() {
       }
     }
 
-    // Check for auth success
-    if (lower.includes('successful') || lower.includes('logged in') || lower.includes('registered') || lower.includes('welcome back')) {
+    // Check for auth success (exclude prompts / errors)
+    const isAuthPromptOrError =
+      lower.includes('not registered') ||
+      lower.includes('need to register') ||
+      lower.includes('/register') ||
+      lower.includes('/login');
+    if (!isAuthPromptOrError && (lower.includes('successful') || lower.includes('logged in') || lower.includes('registered') || lower.includes('welcome back'))) {
       console.log(`[Auth] Auth confirmed! Proceeding to Lobby routine...`);
+      hasLoggedIn = true;
       setTimeout(() => {
         if (!hasClickedGui && bot) {
           startLobbyRoutine();
@@ -215,18 +225,12 @@ function createBot() {
       return;
     }
 
-    if (!hasLoggedIn) {
-      executeLoginCommand();
-    }
-
-    if (!hasClickedGui) {
-      // In Lobby / Auth
-      setTimeout(() => {
-        if (!hasClickedGui && bot) {
-          startLobbyRoutine();
-        }
-      }, 2500);
-    }
+    // Wait for auth to settle before starting lobby routine if no transfer packet fires
+    setTimeout(() => {
+      if (hasLoggedIn && !hasClickedGui && bot) {
+        startLobbyRoutine();
+      }
+    }, 5500);
   });
 
   // Server transfer detection (BungeeCord / Velocity server switch)
@@ -340,25 +344,36 @@ function createBot() {
   bot.on('kicked', (reason) => {
     const r = typeof reason === 'object' ? JSON.stringify(reason) : String(reason);
     console.warn(`[Bot] Kicked from server: ${r}`);
-    triggerReconnect();
+    console.warn('[Bot] Auto-reconnect is disabled on kick. Bot will stay offline.');
+    wasKicked = true;
+    clearAllTimers();
   });
 
   bot.on('error', (err) => {
     console.error(`[Bot] Connection error: ${err.message}`);
-    triggerReconnect();
+    if (!wasKicked) {
+      triggerReconnect();
+    }
   });
 
   bot.on('end', (reason) => {
     console.warn(`[Bot] Disconnected from server: ${reason || 'Connection lost'}`);
+    if (wasKicked) {
+      console.warn('[Bot] Bot was kicked — NOT rejoining automatically.');
+      clearAllTimers();
+      bot = null;
+      return;
+    }
     triggerReconnect();
   });
 }
 
 // 3. Helper Functions
 function executeRegisterCommand(force = false) {
-  if (!bot || (hasLoggedIn && !force)) return;
+  if (!bot || (hasRegistered && !force)) return;
   console.log(`[Auth] Sending: /register ${CONFIG.loginPassword} ${CONFIG.loginPassword}`);
   bot.chat(`/register ${CONFIG.loginPassword} ${CONFIG.loginPassword}`);
+  hasRegistered = true;
   hasLoggedIn = true;
 }
 
@@ -421,8 +436,8 @@ function startPeriodicChat() {
   if (!CONFIG.periodicChat) return;
 
   const intervalMs = CONFIG.periodicChatIntervalMs || 180000;
-  const message = CONFIG.periodicChatMessage || '.';
-  console.log(`[KeepAlive] Typing "${message}" in chat every ${intervalMs / 1000}s (${Math.round((intervalMs / 60000) * 10) / 10} min).`);
+  const message = CONFIG.periodicChatMessage || '/msg _nNhdkhdfnbgvnjb yoo';
+  console.log(`[KeepAlive] Sending "${message}" in chat every ${intervalMs / 1000}s (${Math.round((intervalMs / 60000) * 10) / 10} min).`);
 
   periodicChatTimer = setInterval(() => {
     if (!bot || !inSurvival) return;
@@ -469,7 +484,7 @@ function scheduleSurvivalCommands() {
 }
 
 function triggerReconnect() {
-  if (isReconnecting) return;
+  if (isReconnecting || wasKicked) return;
   isReconnecting = true;
   clearAllTimers();
 
